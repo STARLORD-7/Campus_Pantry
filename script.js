@@ -1,6 +1,7 @@
 
 const KEY = "campusPantrySimpleItems";
 const REQUESTS_KEY = "campusPantryRequests";
+const KINDNESS_POINTS_KEY = "campusPantryKindnessPoints";
 const CURRENT_STUDENT = "Pratik S.";
 
 // DEMO STUDENT NAMES
@@ -272,6 +273,22 @@ function saveRequests(requests) {
   } catch (error) {
     console.error("Could not save requests:", error);
   }
+}
+
+// KINDNESS POINTS
+function getKindnessPoints() {
+  const points = Number(localStorage.getItem(KINDNESS_POINTS_KEY));
+  return Number.isFinite(points) && points > 0 ? points : 0;
+}
+
+function saveKindnessPoints(points) {
+  localStorage.setItem(KINDNESS_POINTS_KEY, String(points));
+}
+
+function getKindnessBadge(points) {
+  if (points >= 100) return "Campus Hero";
+  if (points >= 50) return "Kindness Helper";
+  return "Keep sharing when you can";
 }
 
 // BROWSE ITEMS PAGE
@@ -623,6 +640,13 @@ if (myListings) {
 
     myListings.innerHTML = "";
 
+    const pointsTotal = document.getElementById("kindness-points-total");
+    const badgeLabel = document.getElementById("kindness-badge");
+    const points = getKindnessPoints();
+
+    if (pointsTotal) pointsTotal.textContent = points;
+    if (badgeLabel) badgeLabel.textContent = getKindnessBadge(points);
+
     document.getElementById("no-listings").hidden =
       ownItems.length > 0;
 
@@ -630,7 +654,11 @@ if (myListings) {
       const card = document.createElement("article");
       card.className = "item";
 
-      const status = item.available ? "Available" : "Requested";
+      const status = item.available
+        ? "Available"
+        : item.listingStatus === "Completed"
+          ? "Donation completed"
+          : "Requested";
 
       card.innerHTML = `
         <span class="pill">${esc(item.category)}</span>
@@ -643,7 +671,9 @@ if (myListings) {
         ${
           item.available
             ? `<button class="btn cancel-listing" data-item-id="${item.id}">Cancel listing</button>`
-            : `<p class="sub">This item has already been requested.</p>`
+            : item.listingStatus === "Completed"
+              ? `<p class="sub">Thank you for paying it forward! 💚</p>`
+              : `<button class="btn complete-donation" data-item-id="${item.id}">Mark donation completed</button>`
         }
       `;
 
@@ -651,9 +681,32 @@ if (myListings) {
     });
   }
 
-  // CANCEL LISTING
+  // MARK A DONATION AS COMPLETED AND AWARD POINTS ONCE
   myListings.addEventListener("click", event => {
-    const button = event.target.closest("button[data-item-id]");
+    const completeButton = event.target.closest("button.complete-donation");
+
+    if (completeButton) {
+      const completedItemId = Number(completeButton.dataset.itemId);
+      const items = getItems();
+      const item = items.find(entry =>
+        Number(entry.id) === completedItemId &&
+        entry.owner === CURRENT_STUDENT
+      );
+
+      if (!item || item.available || item.listingStatus === "Completed" || item.pointsAwarded) {
+        return;
+      }
+
+      item.listingStatus = "Completed";
+      item.pointsAwarded = true;
+      saveItems(items);
+      saveKindnessPoints(getKindnessPoints() + 10);
+      renderMyListings();
+      return;
+    }
+
+    // CANCEL LISTING
+    const button = event.target.closest("button.cancel-listing");
     if (!button) return;
 
     const itemId = Number(button.dataset.itemId);
